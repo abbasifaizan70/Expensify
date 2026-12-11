@@ -36,6 +36,7 @@ import {rand64} from './NumberUtils';
 import {
     canMemberWrite,
     evaluateApprovalWorkflowRule,
+    getApprovalWorkflow,
     getDefaultApprover,
     isExpensifyTeam,
     isNonMemberApprover,
@@ -2542,6 +2543,20 @@ type WorkflowGroup = {
 };
 
 /**
+ * Whether each member's `employeeList` chain routes their reports, mirroring `getWorkflowManagerEmail`.
+ * Under BASIC and OPTIONAL, and in HR Basic mode, a report no rule routes goes to the default approver.
+ */
+function doesEmployeeListRouteReports(policy: OnyxEntry<Policy>): boolean {
+    if (isHRAdvancedMode(policy)) {
+        return true;
+    }
+    if (isAnyHRReadOnlyWorkflowMode(policy)) {
+        return false;
+    }
+    return !([CONST.POLICY.APPROVAL_MODE.OPTIONAL, CONST.POLICY.APPROVAL_MODE.BASIC] as Array<ValueOf<typeof CONST.POLICY.APPROVAL_MODE>>).includes(getApprovalWorkflow(policy));
+}
+
+/**
  * Beta-enabled counterpart to `convertPolicyEmployeesToApprovalWorkflows`: rebuild the same
  * `PolicyConversionResult` from `params.rules`, falling back to `employeeList` for any chain step the
  * rules don't cover.
@@ -2559,6 +2574,8 @@ function convertApprovalWorkflowRulesToWorkflows({
     const defaultApprover = getHRFinalApprover(policy) ?? getDefaultApprover(policy);
     const shouldFilterOutExpensifyTeam = shouldFilterExpensifyTeam(policy?.owner, currentUserLogin);
     const hrAdvancedModeFinalApproverEmail = getHRAdvancedModeFinalApprover(policy);
+    const shouldRouteByEmployeeList = doesEmployeeListRouteReports(policy);
+    const membersRoutedToDefaultApprover: Member[] = [];
 
     const personalDetailsByEmail: PersonalDetailsList = {};
     for (const [key, value] of Object.entries(personalDetails)) {
@@ -2591,6 +2608,12 @@ function convertApprovalWorkflowRulesToWorkflows({
         const submitterRules = rulesBySubmitter.get(email) ?? {};
         const hasInitialRule = !!resolveFirstApprover(email, submitterRules, {});
         if (!hasInitialRule && !submitsTo) {
+            continue;
+        }
+
+        // A member no rule covers submits to the default approver when the workspace doesn't route by employeeList
+        if (!rulesBySubmitter.has(email) && !shouldRouteByEmployeeList) {
+            membersRoutedToDefaultApprover.push(member);
             continue;
         }
 
@@ -2710,6 +2733,19 @@ function convertApprovalWorkflowRulesToWorkflows({
             approvers: calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail, policy}),
             isDefault: true,
         });
+    }
+
+    if (membersRoutedToDefaultApprover.length > 0) {
+        const defaultWorkflow = sortedApprovalWorkflows.find((workflow) => workflow.isDefault);
+        if (defaultWorkflow) {
+            defaultWorkflow.members.push(...membersRoutedToDefaultApprover);
+        } else {
+            sortedApprovalWorkflows.unshift({
+                members: membersRoutedToDefaultApprover,
+                approvers: calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail, policy}),
+                isDefault: true,
+            });
+        }
     }
 
     availableMembers.sort((a, b) => localeCompare(a.displayName ?? a.email, b.displayName ?? b.email));

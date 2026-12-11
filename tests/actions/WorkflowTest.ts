@@ -3555,7 +3555,17 @@ describe('actions/Workflow', () => {
         const buildApprover = (email: string) => ({email, displayName: email, isCircularReference: false});
 
         async function setUpPolicy(employeeList: Policy['employeeList'], approver: string) {
-            const policy: Policy = {...createRandomPolicy(1), id: policyID, owner: ownerEmail, approver, employeeList, rules: {}};
+            // A Control workspace on advanced approvals, so the workflows on employee settings route reports
+            const policy: Policy = {
+                ...createRandomPolicy(1),
+                id: policyID,
+                owner: ownerEmail,
+                approver,
+                employeeList,
+                rules: {},
+                type: CONST.POLICY.TYPE.CORPORATE,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            };
             await Onyx.set(policyKey, policy);
             await Onyx.merge(ONYXKEYS.SESSION, {authToken: '123456789'});
             await waitForBatchedUpdates();

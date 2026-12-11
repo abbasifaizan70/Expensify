@@ -3437,11 +3437,107 @@ describe('WorkflowUtils', () => {
         });
 
         describe('convertApprovalWorkflowRulesToWorkflows', () => {
+            // A Control workspace on advanced approvals, so `employeeList` routes the members no rule covers, as these tests expect
             const createPolicy = (employees: PolicyEmployeeList, defaultApprover: string): Policy => ({
                 ...createRandomPolicy(1),
                 owner: 'owner@example.com',
                 employeeList: employees,
                 approver: defaultApprover,
+                type: CONST.POLICY.TYPE.CORPORATE,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            });
+
+            it.each([CONST.POLICY.APPROVAL_MODE.BASIC, CONST.POLICY.APPROVAL_MODE.OPTIONAL])(
+                'Should put a member no rule covers on the default workflow when the approval mode is %s',
+                (approvalMode) => {
+                    // Given a workspace that doesn't route by employeeList, where 1@example.com still submits to 2@example.com
+                    // from an "1 -> 2" workflow saved before the workspace was downgraded
+                    const employees: PolicyEmployeeList = {
+                        '1@example.com': {email: '1@example.com', submitsTo: '2@example.com'},
+                        '2@example.com': {email: '2@example.com', submitsTo: '1@example.com'},
+                    };
+                    const policy = {...createPolicy(employees, '1@example.com'), approvalMode};
+
+                    // When the workflows are built from rules
+                    const {approvalWorkflows, usedApproverEmails} = convertApprovalWorkflowRulesToWorkflows({policy, personalDetails, localeCompare, rules: {}});
+
+                    // Then only the default workflow is shown, since every report goes to the default approver, and both members are in it
+                    expect(approvalWorkflows).toHaveLength(1);
+                    expect(approvalWorkflows.at(0)?.isDefault).toBe(true);
+                    expect(approvalWorkflows.at(0)?.approvers.map((approver) => approver.email)).toEqual(['1@example.com']);
+                    expect(
+                        approvalWorkflows
+                            .at(0)
+                            ?.members.map((member) => member.email)
+                            .sort(),
+                    ).toEqual(['1@example.com', '2@example.com']);
+                    expect(usedApproverEmails).not.toContain('2@example.com');
+                },
+            );
+
+            it('Should show a single workflow ending at the final approver when an HR integration is in Basic mode', () => {
+                // Given TriNet in Basic mode with a final approver who isn't the owner, and the owner still submitting to themselves
+                const employees: PolicyEmployeeList = {
+                    'owner@example.com': {email: 'owner@example.com', submitsTo: 'owner@example.com'},
+                    '2@example.com': {email: '2@example.com', submitsTo: '2@example.com'},
+                    '3@example.com': {email: '3@example.com', submitsTo: '2@example.com'},
+                };
+                const policy: Policy = {
+                    ...createPolicy(employees, 'owner@example.com'),
+                    connections: {zenefits: {config: {approvalMode: CONST.ZENEFITS.APPROVAL_MODE.BASIC, finalApprover: '2@example.com', isConfigured: true}}} as Policy['connections'],
+                };
+
+                // When the workflows are built from rules, after the switch to Basic deleted them
+                const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({policy, personalDetails, localeCompare, rules: {}});
+
+                // Then everyone, the owner included, is on one workflow that starts at the final approver
+                expect(approvalWorkflows).toHaveLength(1);
+                expect(approvalWorkflows.at(0)?.isDefault).toBe(true);
+                expect(approvalWorkflows.at(0)?.approvers.at(0)?.email).toBe('2@example.com');
+                expect(
+                    approvalWorkflows
+                        .at(0)
+                        ?.members.map((member) => member.email)
+                        .sort(),
+                ).toEqual(['2@example.com', '3@example.com', 'owner@example.com']);
+            });
+
+            it('Should keep a rule-based workflow on a workspace with basic approvals', () => {
+                // Given basic approvals, where a rule sends 3@example.com to 2@example.com and 4@example.com has no rule
+                const rules = keyRules(buildApprovalWorkflowRules(buildWorkflow([3], [2])));
+                const employees: PolicyEmployeeList = {
+                    '1@example.com': {email: '1@example.com', submitsTo: '1@example.com'},
+                    '3@example.com': {email: '3@example.com', submitsTo: '2@example.com'},
+                    '4@example.com': {email: '4@example.com', submitsTo: '2@example.com'},
+                };
+                const policy = {...createPolicy(employees, '1@example.com'), approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC};
+
+                // When the workflows are built from rules
+                const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({policy, personalDetails, localeCompare, rules});
+
+                // Then the rule still routes 3@example.com, and 4@example.com goes to the default approver
+                const ruleWorkflow = approvalWorkflows.find((workflow) => workflow.members.some((member) => member.email === '3@example.com'));
+                expect(ruleWorkflow?.isDefault).toBe(false);
+                expect(ruleWorkflow?.approvers.at(0)?.email).toBe('2@example.com');
+                const defaultWorkflow = approvalWorkflows.find((workflow) => workflow.isDefault);
+                expect(defaultWorkflow?.approvers.at(0)?.email).toBe('1@example.com');
+                expect(defaultWorkflow?.members.map((member) => member.email)).toContain('4@example.com');
+            });
+
+            it('Should keep a member that employeeList routes down another chain on advanced approvals', () => {
+                // Given advanced approvals, where 1@example.com submits to 2@example.com and no rule covers them
+                const employees: PolicyEmployeeList = {
+                    '1@example.com': {email: '1@example.com', submitsTo: '2@example.com'},
+                    '2@example.com': {email: '2@example.com', submitsTo: '1@example.com'},
+                };
+                const policy = createPolicy(employees, '1@example.com');
+
+                // When the workflows are built from rules
+                const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({policy, personalDetails, localeCompare, rules: {}});
+
+                // Then the "1 -> 2" workflow is still shown, because employeeList routes it
+                expect(approvalWorkflows).toHaveLength(2);
+                expect(approvalWorkflows.find((workflow) => !workflow.isDefault)?.approvers.at(0)?.email).toBe('2@example.com');
             });
 
             it('Should not fork the default workflow while it has no members', () => {
