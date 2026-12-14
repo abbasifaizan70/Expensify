@@ -1,5 +1,6 @@
 import LoadingIndicator from '@components/LoadingIndicator';
 
+import usePDFCanvasLimits from '@hooks/usePDFCanvasLimits';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {PDFDocumentProxy} from 'pdfjs-dist';
@@ -23,7 +24,12 @@ const PDF_DOCUMENT_OPTIONS = {
     cMapPacked: true,
 };
 
-function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLoadError, onLoadSuccess}: PDFThumbnailProps) {
+function PreparePDFViewer() {
+    usePDFCanvasLimits();
+    return null;
+}
+
+function PDFThumbnail({children, previewSourceURL, style, enabled = true, onPassword, onLoadError, onLoadSuccess}: PDFThumbnailProps) {
     const styles = useThemeStyles();
     const [failedToLoad, setFailedToLoad] = useState(false);
 
@@ -53,6 +59,7 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLo
         >
             <View pointerEvents="none">
                 <Thumbnail pageIndex={0} />
+                {typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && children}
             </View>
         </Document>
     );
@@ -82,5 +89,5 @@ export default PDFThumbnail;
 
 // Re-exported so other PDF-rendering components reuse this file's worker setup
 // instead of importing pdfjs-dist/react-pdf directly.
-export {Document, Thumbnail, PDF_DOCUMENT_OPTIONS};
+export {Document, Thumbnail, PDF_DOCUMENT_OPTIONS, PreparePDFViewer};
 export type {PDFDocumentProxy};

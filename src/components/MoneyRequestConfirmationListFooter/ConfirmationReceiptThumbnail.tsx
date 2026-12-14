@@ -1,6 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import Badge from '@components/Badge';
-import PDFThumbnail from '@components/PDFThumbnail';
+import PDFThumbnail, {PreparePDFViewer} from '@components/PDFThumbnail';
 import PressableWithoutFocus from '@components/Pressable/PressableWithoutFocus';
 import ReceiptImage from '@components/ReceiptImage';
 
@@ -206,7 +206,9 @@ function ConfirmationReceiptThumbnail({
                                 setDetectedPDF({source: resolvedReceiptImage, pageCount: pageCount ?? 0});
                                 onPDFLoadSuccess?.();
                             }}
-                        />
+                        >
+                            {shouldDisplayReceipt && <PreparePDFViewer />}
+                        </PDFThumbnail>
                     </PressableWithoutFocus>
                 ) : (
                     <PressableWithoutFocus

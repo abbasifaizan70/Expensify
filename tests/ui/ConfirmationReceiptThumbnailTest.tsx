@@ -19,9 +19,13 @@ jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 let latestPDFThumbnailProps: PDFThumbnailProps | undefined;
 jest.mock('@components/PDFThumbnail', () => {
     const RN = jest.requireActual<Record<string, React.ComponentType<{testID?: string}>>>('react-native');
-    return (props: PDFThumbnailProps) => {
-        latestPDFThumbnailProps = props;
-        return <RN.View testID="pdf-thumbnail" />;
+    return {
+        __esModule: true,
+        PreparePDFViewer: () => null,
+        default: (props: PDFThumbnailProps) => {
+            latestPDFThumbnailProps = props;
+            return <RN.View testID="pdf-thumbnail" />;
+        },
     };
 });
 
@@ -97,6 +101,18 @@ describe('ConfirmationReceiptThumbnail', () => {
     beforeEach(() => {
         latestPDFThumbnailProps = undefined;
         latestReceiptImageOnLoad = undefined;
+    });
+
+    it('prepares the PDF viewer only when the receipt can be opened', () => {
+        // Given a local PDF that cannot be opened yet
+        const {rerenderWith} = renderThumbnail({shouldDisplayReceipt: false});
+        expect(latestPDFThumbnailProps?.children).toBeFalsy();
+
+        // When the receipt becomes available on the confirmation screen
+        rerenderWith({shouldDisplayReceipt: true});
+
+        // Then the thumbnail can prepare the viewer before the user presses it
+        expect(latestPDFThumbnailProps?.children).toBeTruthy();
     });
 
     it('shows the page count badge for a receipt taken over several photos', () => {

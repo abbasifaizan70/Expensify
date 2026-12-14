@@ -52,4 +52,10 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, fitPolicy = 0, o
 
 PDFThumbnail.displayName = 'PDFThumbnail';
 
+// Native PDF rendering does not use browser canvas limits.
+function PreparePDFViewer() {
+    return null;
+}
+
+export {PreparePDFViewer};
 export default PDFThumbnail;

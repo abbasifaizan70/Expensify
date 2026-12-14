@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 
 type PDFThumbnailProps = {
@@ -8,6 +9,9 @@ type PDFThumbnailProps = {
 
     /** Whether the PDF thumbnail can be loaded */
     enabled?: boolean;
+
+    /** Web-only content mounted once the PDF document is ready. */
+    children?: ReactNode;
 
     /** Fit policy for the PDF thumbnail */
     fitPolicy?: 0 | 1 | 2;
