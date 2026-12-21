@@ -7,6 +7,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import Navigation from '@libs/Navigation/Navigation';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 
 import NewChatPage from '@pages/NewChatPage';
 
@@ -78,6 +79,42 @@ describe('NewChatPage', () => {
             await Onyx.clear();
         });
         await waitForBatchedUpdatesWithAct();
+    });
+
+    it.each([
+        {scenario: 'when navigation finishes early', hasTransition: true},
+        {scenario: 'after the fallback delay when navigation never starts', hasTransition: false},
+    ])('shows cached contacts $scenario', async ({hasTransition}) => {
+        // Given cached contacts that can be displayed without a network request
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, fakePersonalDetails);
+        });
+        jest.useFakeTimers();
+        const transition = hasTransition ? TransitionTracker.startTransition('navigation') : undefined;
+        try {
+            render(<NewChatPage />, {wrapper});
+            await act(async () => {
+                await jest.advanceTimersByTimeAsync(hasTransition ? CONST.ANIMATED_TRANSITION / 2 : CONST.ANIMATED_TRANSITION - 1);
+            });
+            expect(screen.queryAllByText(/^Email /)).toHaveLength(0);
+
+            // When the transition ends or the screen reaches the fallback without a transition
+            await act(async () => {
+                if (transition) {
+                    TransitionTracker.endTransition(transition);
+                } else {
+                    await jest.advanceTimersByTimeAsync(1);
+                }
+            });
+
+            // Then the contacts are available without another timer
+            expect(screen.getAllByText(/^Email /).length).toBeGreaterThan(0);
+        } finally {
+            if (transition) {
+                TransitionTracker.endTransition(transition);
+            }
+            jest.useRealTimers();
+        }
     });
 
     it('should not auto-scroll when adding a user to the group selection', async () => {
